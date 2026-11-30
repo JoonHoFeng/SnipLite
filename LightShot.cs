@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
@@ -12,14 +12,32 @@ using Microsoft.Win32;
 using System.Threading;
 
 static class Ui {
-    public static readonly Color Bar = Color.FromArgb(32, 38, 50);
-    public static readonly Color Group = Color.FromArgb(48, 56, 72);
-    public static readonly Color Active = Color.FromArgb(47, 111, 214);
-    public static readonly Color Primary = Color.FromArgb(37, 120, 245);
-    public static readonly Color Hover = Color.FromArgb(70, 82, 102);
-    public static readonly Color Line = Color.FromArgb(96, 112, 138);
-    public static readonly Color Muted = Color.FromArgb(176, 186, 200);
-    public static readonly Color Border = Color.FromArgb(76, 86, 103);
+    public static void Round(Control control, int radius) {
+        EventHandler update = delegate {
+            int d = Math.Min(radius * 2, Math.Min(control.Width, control.Height));
+            if (d < 2) return;
+            using (GraphicsPath path = new GraphicsPath()) {
+                path.AddArc(0, 0, d, d, 180, 90);
+                path.AddArc(control.Width - d, 0, d, d, 270, 90);
+                path.AddArc(control.Width - d, control.Height - d, d, d, 0, 90);
+                path.AddArc(0, control.Height - d, d, d, 90, 90);
+                path.CloseFigure();
+                control.Region = new Region(path);
+            }
+        };
+        control.SizeChanged += update;
+        update(control, EventArgs.Empty);
+    }
+
+    public static readonly Color Ink = Color.FromArgb(32, 33, 36);
+    public static readonly Color Bar = Color.FromArgb(247, 247, 250);
+    public static readonly Color Group = Color.FromArgb(235, 236, 240);
+    public static readonly Color Active = Color.FromArgb(204, 226, 255);
+    public static readonly Color Primary = Color.FromArgb(0, 94, 196);
+    public static readonly Color Hover = Color.FromArgb(218, 222, 229);
+    public static readonly Color Line = Color.FromArgb(204, 206, 212);
+    public static readonly Color Muted = Color.FromArgb(86, 89, 98);
+    public static readonly Color Border = Color.FromArgb(190, 192, 198);
 }
 
 static class AppIcons {
@@ -105,8 +123,10 @@ class Tray : Form {
     void LoadSettings() {
         using (RegistryKey r = Registry.CurrentUser.OpenSubKey(@"Software\LightShotLocal")) {
             if (r != null) {
-                key = (int)r.GetValue("Key", (int)Keys.A);
-                mod = (int)r.GetValue("Mod", 6);
+                int savedKey = r.GetValue("Key") as int? ?? (int)Keys.A;
+                int savedMod = r.GetValue("Mod") as int? ?? 6;
+                key = savedKey > 0 && savedKey <= 254 ? savedKey : (int)Keys.A;
+                mod = savedMod >= 0 && savedMod <= 15 ? savedMod : 6;
             }
         }
     }
@@ -114,7 +134,12 @@ class Tray : Form {
         using (Form f = new Form()) {
             f.Text = "设置";
             f.Icon = AppIcons.Clone();
-            f.Size = new Size(420, 250);
+            f.ClientSize = new Size(412, 234);
+            f.BackColor = Ui.Bar;
+            f.ForeColor = Ui.Ink;
+            f.FormBorderStyle = FormBorderStyle.FixedDialog;
+            f.MaximizeBox = false;
+            f.MinimizeBox = false;
             f.StartPosition = FormStartPosition.CenterScreen;
             Label label = new Label();
             label.Text = "点击输入框并按下快捷键";
@@ -126,6 +151,7 @@ class Tray : Form {
             box.Top = 48;
             box.Width = 270;
             box.ReadOnly = true;
+            box.BackColor = Color.White;
             box.Text = Format();
             int nk = key, nm = mod;
             box.KeyDown += delegate(object s, KeyEventArgs e) {
@@ -141,6 +167,7 @@ class Tray : Form {
             start.Text = "开机启动";
             start.AutoSize = true;
             using (RegistryKey run = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run")) start.Checked = run != null && (run.GetValue("SnipLite") != null || run.GetValue("LightShotLocal") != null);
+            bool savedStartup = start.Checked;
             Label pathLabel = new Label();
             pathLabel.Left = 20;
             pathLabel.Top = 112;
@@ -148,7 +175,7 @@ class Tray : Form {
             pathLabel.AutoSize = true;
             string initialPath = Environment.GetFolderPath(Environment.SpecialFolder.MyPictures);
             using (RegistryKey r = Registry.CurrentUser.OpenSubKey(@"Software\LightShotLocal")) {
-                if (r != null) initialPath = (string)r.GetValue("SavePath", initialPath);
+                if (r != null) initialPath = r.GetValue("SavePath") as string ?? initialPath;
             }
             TextBox pathBox = new TextBox();
             pathBox.Left = 20;
@@ -169,33 +196,53 @@ class Tray : Form {
             save.Left = 310;
             save.Top = 175;
             save.Text = "保存";
+            save.Height = browse.Height = 30;
+            save.FlatStyle = browse.FlatStyle = FlatStyle.Flat;
+            save.FlatAppearance.BorderSize = browse.FlatAppearance.BorderSize = 0;
+            save.BackColor = Ui.Primary;
+            save.ForeColor = Color.White;
+            browse.BackColor = Ui.Group;
+            Ui.Round(save, 8);
+            Ui.Round(browse, 8);
             save.Click += delegate {
                 if (!System.IO.Directory.Exists(pathBox.Text)) {
                     MessageBox.Show("请选择有效的保存位置。");
                     return;
                 }
+                string step = "快捷键";
                 try {
                     UnregisterHotKey(Handle, 1);
                     if (!RegisterHotKey(Handle, 1, (uint)nm, (uint)nk)) {
-                        RegisterHotKey(Handle, 1, (uint)mod, (uint)key);
-                        MessageBox.Show("快捷键已被占用，请更换。");
+                        bool restored = RegisterHotKey(Handle, 1, (uint)mod, (uint)key);
+                        MessageBox.Show(f, restored ? "快捷键已被占用，请更换。" : "快捷键已被占用，原快捷键也无法恢复。请选择新的快捷键。", "SnipLite");
                         return;
                     }
                     key = nk;
                     mod = nm;
+                    step = "保存截图首选项";
                     using (RegistryKey r = Registry.CurrentUser.CreateSubKey(@"Software\LightShotLocal")) {
                         r.SetValue("Key", key);
                         r.SetValue("Mod", mod);
                         r.SetValue("SavePath", pathBox.Text);
                     }
-                    using (RegistryKey r = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run", true)) {
-                        if (start.Checked) r.SetValue("SnipLite", "\"" + Application.ExecutablePath + "\"");
-                        else r.DeleteValue("SnipLite", false);
-                        r.DeleteValue("LightShotLocal", false);
+                    step = "更新开机启动";
+                    if (start.Checked != savedStartup) {
+                        using (RegistryKey r = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run")) {
+                            if (start.Checked) r.SetValue("SnipLite", "\"" + Application.ExecutablePath + "\"");
+                            else {
+                                r.DeleteValue("LightShotLocal", false);
+                                r.DeleteValue("SnipLite", false);
+                            }
+                        }
+                        savedStartup = start.Checked;
                     }
                     f.Close();
                 } catch (Exception ex) {
-                    MessageBox.Show("保存设置失败：" + ex.Message, "SnipLite");
+                    string status = step == "更新开机启动"
+                        ? "快捷键和保存目录已生效。"
+                        : step == "保存截图首选项" ? "新快捷键已在本次运行中生效。" : "";
+                    start.Checked = savedStartup;
+                    MessageBox.Show(f, step + "失败。" + status + "\n" + ex.Message, "SnipLite");
                 }
             };
             f.Controls.AddRange(new Control[] { label, box, start, pathLabel, pathBox, browse, save });
@@ -366,9 +413,12 @@ class CaptureForm : Form {
         options.Controls.Add(colorGroup);
         options.Controls.Add(styleGroup);
         Controls.Add(options);
+        Ui.Round(bar, 12);
+        Ui.Round(options, 12);
         LoadStyles();
         RefreshToolButtons();
         KeyDown += delegate(object s, KeyEventArgs e) {
+            if (text != null && text.Focused) return;
             if (e.KeyCode == Keys.Escape && text == null) Close();
             if (e.Control && e.KeyCode == Keys.Z) Undo();
             if (e.Control && e.KeyCode == Keys.C && selection.Width > 2 && selection.Height > 2) Command("复制");
@@ -402,13 +452,14 @@ class CaptureForm : Form {
         b.FlatStyle = FlatStyle.Flat;
         b.UseVisualStyleBackColor = false;
         b.BackColor = label == "复制" ? Ui.Primary : Ui.Group;
-        b.ForeColor = label == "取消" ? Ui.Muted : Color.White;
+        b.ForeColor = label == "复制" ? Color.White : label == "取消" ? Ui.Muted : Ui.Ink;
         b.Font = uiFont;
         b.Padding = new Padding(8, 4, 8, 4);
         b.Margin = new Padding(label == "复制" ? 8 : 1, 1, 1, 1);
         b.Cursor = Cursors.Hand;
         b.FlatAppearance.BorderSize = 0;
         b.FlatAppearance.MouseOverBackColor = label == "复制" ? Color.FromArgb(64, 140, 255) : Ui.Hover;
+        Ui.Round(b, 7);
         string command = label;
         b.Click += delegate { Command(command); RefreshToolButtons(); };
         return b;
@@ -583,12 +634,12 @@ class CaptureForm : Form {
         int y = area.Top + Math.Max(28, (area.Height - h) / 5);
         x = Math.Max(area.Left + 12, Math.Min(x, area.Right - w - 12));
         y = Math.Max(area.Top + 12, Math.Min(y, area.Bottom - h - 12));
-        using (SolidBrush bg = new SolidBrush(Color.FromArgb(235, 32, 38, 50))) g.FillRectangle(bg, x, y, w, h);
+        using (SolidBrush bg = new SolidBrush(Color.FromArgb(248, Ui.Bar))) g.FillRectangle(bg, x, y, w, h);
         using (Pen pen = new Pen(Ui.Line)) g.DrawRectangle(pen, x, y, w, h);
-        using (SolidBrush accent = new SolidBrush(Color.DeepSkyBlue)) g.FillRectangle(accent, x, y, 4, h);
+        using (SolidBrush accent = new SolidBrush(Ui.Primary)) g.FillRectangle(accent, x, y, 4, h);
         float textLeft = x + 20;
         float textTop = y + 12;
-        g.DrawString(line1, coachTitleFont, Brushes.White, textLeft, textTop);
+        g.DrawString(line1, coachTitleFont, Brushes.Black, textLeft, textTop);
         using (SolidBrush sub = new SolidBrush(Ui.Muted)) g.DrawString(line2, coachSubFont, sub, textLeft, textTop + s1.Height + 2);
     }
 
@@ -676,12 +727,12 @@ class CaptureForm : Form {
             if (r == null) return;
             string[] names = new string[] { "矩形", "箭头", "画笔" };
             foreach (string t in names) {
-                toolColors[t] = Color.FromArgb((int)r.GetValue(t + "Color", Color.Red.ToArgb()));
-                int w = (int)r.GetValue(t + "Width", 3);
+                toolColors[t] = Color.FromArgb(r.GetValue(t + "Color") as int? ?? Color.Red.ToArgb());
+                int w = r.GetValue(t + "Width") as int? ?? 3;
                 toolWidths[t] = (w == 3 || w == 6 || w == 10) ? w : 3;
             }
-            toolColors["文字"] = Color.FromArgb((int)r.GetValue("文字Color", Color.Red.ToArgb()));
-            int savedSize = (int)r.GetValue("文字Width", 22);
+            toolColors["文字"] = Color.FromArgb(r.GetValue("文字Color") as int? ?? Color.Red.ToArgb());
+            int savedSize = r.GetValue("文字Width") as int? ?? 22;
             toolWidths["文字"] = (savedSize == 14 || savedSize == 22 || savedSize == 32) ? savedSize : 22;
         }
     }
@@ -849,7 +900,7 @@ static class Output {
             if (action == "保存") {
                 string folder = Environment.GetFolderPath(Environment.SpecialFolder.MyPictures);
                 using (RegistryKey r = Registry.CurrentUser.OpenSubKey(@"Software\LightShotLocal")) {
-                    if (r != null) folder = (string)r.GetValue("SavePath", folder);
+                    if (r != null) folder = r.GetValue("SavePath") as string ?? folder;
                 }
                 using (SaveFileDialog d = new SaveFileDialog()) {
                     d.InitialDirectory = folder;
@@ -888,14 +939,19 @@ class Pin : Form {
         BackColor = Ui.Border;
         Padding = new Padding(1);
         TopMost = true;
-        StartPosition = FormStartPosition.CenterScreen;
+        StartPosition = FormStartPosition.Manual;
         ShowInTaskbar = true;
         Icon = AppIcons.Clone();
-        scale = Math.Min(1.0, 800.0 / Math.Max(1, image.Width));
+        Rectangle workArea = Screen.FromPoint(Cursor.Position).WorkingArea;
+        int maxWidth = Math.Max(1, Math.Min(800, workArea.Width - 2));
+        int maxHeight = Math.Max(1, Math.Min(600, workArea.Height - CaptionHeight - 2));
+        scale = Math.Min(1.0, Math.Min((double)maxWidth / image.Width, (double)maxHeight / image.Height));
         int viewW = Math.Max(120, (int)(image.Width * scale));
         int viewH = Math.Max(80, Math.Min(600, (int)(image.Height * scale)));
         ClientSize = new Size(viewW + 2, viewH + CaptionHeight + 2);
         MinimumSize = new Size(220, CaptionHeight + 100);
+        Location = new Point(workArea.Left + (workArea.Width - Width) / 2,
+            workArea.Top + (workArea.Height - Height) / 2);
 
         Panel caption = new Panel();
         caption.Dock = DockStyle.Top;
@@ -905,7 +961,7 @@ class Pin : Form {
         titleLabel.Text = "贴图";
         titleLabel.Dock = DockStyle.Fill;
         titleLabel.TextAlign = ContentAlignment.MiddleLeft;
-        titleLabel.ForeColor = Color.White;
+        titleLabel.ForeColor = Ui.Ink;
         titleLabel.BackColor = Ui.Bar;
         titleLabel.Font = uiFont;
         titleLabel.Padding = new Padding(12, 0, 0, 0);
@@ -916,7 +972,7 @@ class Pin : Form {
         Button closeButton = CaptionButton("×", 40, closeFont);
         closeButton.AccessibleName = "关闭";
         closeButton.Click += delegate { Close(); };
-        closeButton.MouseEnter += delegate { closeButton.BackColor = Color.FromArgb(196, 56, 48); };
+        closeButton.MouseEnter += delegate { closeButton.BackColor = Color.FromArgb(255, 204, 200); };
         closeButton.MouseLeave += delegate { closeButton.BackColor = Ui.Bar; };
         caption.Controls.Add(titleLabel);
         caption.Controls.Add(pinButton);
@@ -940,7 +996,8 @@ class Pin : Form {
         HookMove(caption);
         picture.DoubleClick += delegate { Close(); };
         MouseEventHandler zoom = delegate(object s, MouseEventArgs e) {
-            scale = Math.Max(0.05, Math.Min(4.0, scale * (e.Delta > 0 ? 1.1 : 1.0 / 1.1)));
+            double nextScale = scale * (e.Delta > 0 ? 1.1 : 1.0 / 1.1);
+            scale = Math.Max(Math.Min(0.05, scale), Math.Min(4.0, nextScale));
             ResizeImage();
         };
         picture.MouseWheel += zoom;
@@ -970,7 +1027,7 @@ class Pin : Form {
         b.Dock = DockStyle.Right;
         b.FlatStyle = FlatStyle.Flat;
         b.UseVisualStyleBackColor = false;
-        b.ForeColor = Color.White;
+        b.ForeColor = Ui.Ink;
         b.BackColor = Ui.Bar;
         b.Font = font;
         b.Cursor = Cursors.Hand;
@@ -983,7 +1040,7 @@ class Pin : Form {
 
     void SyncTopMost() {
         pinButton.BackColor = TopMost ? Ui.Active : Ui.Bar;
-        pinButton.FlatAppearance.MouseOverBackColor = TopMost ? Color.FromArgb(70, 130, 214) : Ui.Hover;
+        pinButton.FlatAppearance.MouseOverBackColor = TopMost ? Ui.Hover : Ui.Hover;
         pinButton.AccessibleName = TopMost ? "已置顶" : "置顶";
     }
 
@@ -1119,7 +1176,7 @@ class WidthChip : Control {
         if (Selected) {
             using (Pen border = new Pen(Color.DeepSkyBlue, 2)) g.DrawRectangle(border, 1, 1, Width - 3, Height - 3);
         }
-        using (Pen pen = new Pen(Color.White, WidthPx)) {
+        using (Pen pen = new Pen(Ui.Ink, WidthPx)) {
             pen.StartCap = LineCap.Round;
             pen.EndCap = LineCap.Round;
             int y = Height / 2;
@@ -1151,7 +1208,7 @@ class TextSizeChip : Control {
         }
         float sample = PointSize <= 14 ? 8f : (PointSize <= 22 ? 12f : 16f);
         using (Font font = new Font("Microsoft YaHei UI", sample, FontStyle.Regular, GraphicsUnit.Point))
-            TextRenderer.DrawText(g, "文", font, ClientRectangle, Color.White, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+            TextRenderer.DrawText(g, "文", font, ClientRectangle, Ui.Ink, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
     }
 }
 
@@ -1164,7 +1221,7 @@ class MoreColorButton : Control {
         Margin = new Padding(4, 2, 2, 2);
         Cursor = Cursors.Hand;
         BackColor = Ui.Group;
-        ForeColor = Color.White;
+        ForeColor = Ui.Ink;
         AccessibleName = "更多颜色";
         SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
     }
