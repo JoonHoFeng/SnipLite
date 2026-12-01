@@ -1,2 +1,4 @@
 obj/
 *.pending
+
+dist/
