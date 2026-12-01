@@ -132,9 +132,9 @@ class Tray : Form {
     }
     void Settings() {
         using (Form f = new Form()) {
-            f.Text = "设置";
+            f.Text = "SnipLite 偏好设置";
             f.Icon = AppIcons.Clone();
-            f.ClientSize = new Size(412, 234);
+            f.ClientSize = new Size(516, 244);
             f.BackColor = Ui.Bar;
             f.ForeColor = Ui.Ink;
             f.FormBorderStyle = FormBorderStyle.FixedDialog;
@@ -142,14 +142,15 @@ class Tray : Form {
             f.MinimizeBox = false;
             f.StartPosition = FormStartPosition.CenterScreen;
             Label label = new Label();
-            label.Text = "点击输入框并按下快捷键";
-            label.Left = 20;
-            label.Top = 20;
+            label.Text = "截图快捷键";
+            label.Left = 24;
+            label.Top = 35;
             label.AutoSize = true;
             TextBox box = new TextBox();
-            box.Left = 20;
-            box.Top = 48;
-            box.Width = 270;
+            box.Left = 146;
+            box.Top = 31;
+            box.Width = 344;
+            box.AccessibleName = "点击此处并按下新的截图快捷键";
             box.ReadOnly = true;
             box.BackColor = Color.White;
             box.Text = Format();
@@ -162,15 +163,15 @@ class Tray : Form {
                 e.SuppressKeyPress = true;
             };
             CheckBox start = new CheckBox();
-            start.Left = 20;
+            start.Left = 146;
             start.Top = 80;
-            start.Text = "开机启动";
+            start.Text = "登录 Windows 后启动 SnipLite";
             start.AutoSize = true;
             using (RegistryKey run = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run")) start.Checked = run != null && (run.GetValue("SnipLite") != null || run.GetValue("LightShotLocal") != null);
             bool savedStartup = start.Checked;
             Label pathLabel = new Label();
-            pathLabel.Left = 20;
-            pathLabel.Top = 112;
+            pathLabel.Left = 24;
+            pathLabel.Top = 133;
             pathLabel.Text = "默认保存位置";
             pathLabel.AutoSize = true;
             string initialPath = Environment.GetFolderPath(Environment.SpecialFolder.MyPictures);
@@ -178,13 +179,13 @@ class Tray : Form {
                 if (r != null) initialPath = r.GetValue("SavePath") as string ?? initialPath;
             }
             TextBox pathBox = new TextBox();
-            pathBox.Left = 20;
-            pathBox.Top = 135;
-            pathBox.Width = 290;
+            pathBox.Left = 146;
+            pathBox.Top = 129;
+            pathBox.Width = 260;
             pathBox.Text = initialPath;
             Button browse = new Button();
-            browse.Left = 315;
-            browse.Top = 133;
+            browse.Left = 415;
+            browse.Top = 126;
             browse.Text = "选择";
             browse.Click += delegate {
                 using (FolderBrowserDialog d = new FolderBrowserDialog()) {
@@ -193,8 +194,8 @@ class Tray : Form {
                 }
             };
             Button save = new Button();
-            save.Left = 310;
-            save.Top = 175;
+            save.Left = 415;
+            save.Top = 192;
             save.Text = "保存";
             save.Height = browse.Height = 30;
             save.FlatStyle = browse.FlatStyle = FlatStyle.Flat;
@@ -323,7 +324,7 @@ class CaptureForm : Form {
         FlowLayoutPanel drawGroup = MakeGroup("绘图", false);
         FlowLayoutPanel undoGroup = MakeGroup("撤销", false);
         FlowLayoutPanel outputGroup = MakeGroup("固定、保存、复制", false);
-        outputGroup.Margin = new Padding(0, 0, 18, 0);
+        outputGroup.Margin = new Padding(0, 0, 4, 0);
         FlowLayoutPanel cancelGroup = MakeGroup("取消", true);
         drawGroup.Controls.Add(MakeButton("选区"));
         drawGroup.Controls.Add(MakeButton("矩形"));
@@ -413,7 +414,7 @@ class CaptureForm : Form {
         options.Controls.Add(colorGroup);
         options.Controls.Add(styleGroup);
         Controls.Add(options);
-        Ui.Round(bar, 12);
+        Ui.Round(bar, 20);
         Ui.Round(options, 12);
         LoadStyles();
         RefreshToolButtons();
@@ -421,6 +422,10 @@ class CaptureForm : Form {
             if (text != null && text.Focused) return;
             if (e.KeyCode == Keys.Escape && text == null) Close();
             if (e.Control && e.KeyCode == Keys.Z) Undo();
+            if (e.Control && e.KeyCode == Keys.S && selection.Width > 2 && selection.Height > 2) {
+                e.SuppressKeyPress = true;
+                Command("保存");
+            }
             if (e.Control && e.KeyCode == Keys.C && selection.Width > 2 && selection.Height > 2) Command("复制");
             if (e.KeyCode == Keys.Enter && selection.Width > 2 && selection.Height > 2 && text == null) Command("复制");
         };
@@ -444,17 +449,26 @@ class CaptureForm : Form {
         return group;
     }
 
+    readonly Font toolbarIconFont = new Font("Segoe MDL2 Assets", 12f);
+    readonly ToolTip toolbarTips = new ToolTip();
+
     Button MakeButton(string label) {
         Button b = new Button();
-        b.Text = label;
+        string[] commands = { "选区", "矩形", "箭头", "画笔", "文字", "撤销", "固定", "保存", "复制", "取消" };
+        string[] glyphs = { "\uE762", "\uE91B", "\uE72A", "\uE70F", "\uE8D2", "\uE7A7", "\uE718", "\uE74E", "\uE8C8", "\uE711" };
+        b.Text = glyphs[Array.IndexOf(commands, label)];
+        b.Tag = label;
+        b.AccessibleName = label;
+        toolbarTips.SetToolTip(b, label);
         b.AutoSize = true;
         b.AutoSizeMode = AutoSizeMode.GrowAndShrink;
         b.FlatStyle = FlatStyle.Flat;
         b.UseVisualStyleBackColor = false;
         b.BackColor = label == "复制" ? Ui.Primary : Ui.Group;
         b.ForeColor = label == "复制" ? Color.White : label == "取消" ? Ui.Muted : Ui.Ink;
-        b.Font = uiFont;
-        b.Padding = new Padding(8, 4, 8, 4);
+        b.Font = toolbarIconFont;
+        b.AutoSize = false;
+        b.Size = new Size(34, 30);
         b.Margin = new Padding(label == "复制" ? 8 : 1, 1, 1, 1);
         b.Cursor = Cursors.Hand;
         b.FlatAppearance.BorderSize = 0;
@@ -484,11 +498,11 @@ class CaptureForm : Form {
             e.Graphics.Restore(state);
             using (Pen p = new Pen(Color.DeepSkyBlue, 2)) e.Graphics.DrawRectangle(p, selection);
             foreach (Point pt in Handles()) e.Graphics.FillRectangle(Brushes.White, pt.X - 4, pt.Y - 4, 8, 8);
-            string sizeText = selection.Width + " × " + selection.Height;
+            string sizeText = selection.Width + " × " + selection.Height + " px";
             SizeF size = e.Graphics.MeasureString(sizeText, uiFont);
             float sx = selection.X;
             float sy = Math.Max(0, selection.Y - size.Height - 4);
-            using (SolidBrush bg = new SolidBrush(Color.FromArgb(210, 32, 38, 50))) e.Graphics.FillRectangle(bg, sx, sy, size.Width + 8, size.Height);
+            using (SolidBrush bg = new SolidBrush(Ui.Primary)) e.Graphics.FillRectangle(bg, sx, sy, size.Width + 8, size.Height);
             e.Graphics.DrawString(sizeText, uiFont, Brushes.White, sx + 4, sy);
         }
     }
@@ -496,7 +510,9 @@ class CaptureForm : Form {
     protected override void OnMouseDown(MouseEventArgs e) {
         base.OnMouseDown(e);
         if (e.Button != MouseButtons.Left) return;
-        if (tool == "文字" && selection.Contains(e.Location)) {
+        string hit = selection.Width > 2 && selection.Height > 2 ? HitSelection(e.Location) : "";
+        bool resize = text == null && hit != "" && hit != "move";
+        if (!resize && tool == "文字" && selection.Contains(e.Location)) {
             if (text != null) { text.Focus(); return; }
             text = new TextBox();
             text.Location = e.Location;
@@ -519,10 +535,10 @@ class CaptureForm : Form {
         current = e.Location;
         dragging = true;
         selectionDrag = "";
-        if (tool == "" && selection.Width > 2 && selection.Height > 2) {
+        if (resize || (tool == "" && selection.Width > 2 && selection.Height > 2)) {
             originalSelection = selection;
             originalOffset = markOffset;
-            selectionDrag = HitSelection(e.Location);
+            selectionDrag = hit;
             if (selectionDrag != "") {
                 Cursor = CursorFor(selectionDrag);
                 return;
@@ -554,7 +570,7 @@ class CaptureForm : Form {
             return;
         }
         current = e.Location;
-        if (tool == "") {
+        if (tool == "" || selectionDrag != "") {
             if (selectionDrag == "move") {
                 int dx = Math.Max(-originalSelection.Left, Math.Min(ClientSize.Width - originalSelection.Right, e.X - start.X));
                 int dy = Math.Max(-originalSelection.Top, Math.Min(ClientSize.Height - originalSelection.Bottom, e.Y - start.Y));
@@ -563,10 +579,10 @@ class CaptureForm : Form {
             } else if (selectionDrag != "") {
                 int x = Math.Max(0, Math.Min(ClientSize.Width, e.X));
                 int y = Math.Max(0, Math.Min(ClientSize.Height, e.Y));
-                int l = selectionDrag.Contains("l") ? Math.Min(x, originalSelection.Right - 1) : originalSelection.Left;
-                int r = selectionDrag.Contains("r") ? Math.Max(x, originalSelection.Left + 1) : originalSelection.Right;
-                int t = selectionDrag.Contains("t") ? Math.Min(y, originalSelection.Bottom - 1) : originalSelection.Top;
-                int b = selectionDrag.Contains("b") ? Math.Max(y, originalSelection.Top + 1) : originalSelection.Bottom;
+                int l = selectionDrag.Contains("l") ? Math.Min(x, originalSelection.Right - 3) : originalSelection.Left;
+                int r = selectionDrag.Contains("r") ? Math.Max(x, originalSelection.Left + 3) : originalSelection.Right;
+                int t = selectionDrag.Contains("t") ? Math.Min(y, originalSelection.Bottom - 3) : originalSelection.Top;
+                int b = selectionDrag.Contains("b") ? Math.Max(y, originalSelection.Top + 3) : originalSelection.Bottom;
                 selection = Rectangle.FromLTRB(l, t, r, b);
             } else selection = Rect(start, e.Location);
         } else if (tool == "画笔") stroke.Add(e.Location);
@@ -577,6 +593,13 @@ class CaptureForm : Form {
         base.OnMouseUp(e);
         if (!dragging) return;
         dragging = false;
+        if (selectionDrag != "") {
+            selectionDrag = "";
+            PlaceChrome();
+            UpdateSelectionCursor(e.Location);
+            Invalidate();
+            return;
+        }
         Point end = e.Location;
         if (tool != "") {
             start = new Point(start.X - markOffset.X, start.Y - markOffset.Y);
@@ -608,6 +631,7 @@ class CaptureForm : Form {
     }
 
     void DrawPreview(Graphics g) {
+        if (selectionDrag != "") return;
         g.SmoothingMode = SmoothingMode.AntiAlias;
         using (Pen p = new Pen(color, lineWidth)) {
             if (tool == "矩形") {
@@ -646,8 +670,11 @@ class CaptureForm : Form {
     void PlaceChrome() {
         bar.PerformLayout();
         Size pref = bar.PreferredSize;
-        int x = Math.Max(0, Math.Min(selection.Left, Math.Max(0, ClientSize.Width - pref.Width)));
-        int y = selection.Bottom + 8 + pref.Height < ClientSize.Height ? selection.Bottom + 8 : Math.Max(0, selection.Top - 8 - pref.Height);
+        Rectangle area = RectangleToClient(Screen.FromPoint(Cursor.Position).Bounds);
+        int x = Math.Max(area.Left, Math.Min(selection.Right - pref.Width, area.Right - pref.Width));
+        int y = selection.Bottom + 8 + pref.Height <= area.Bottom
+            ? selection.Bottom + 8
+            : Math.Max(area.Top, selection.Top - 8 - pref.Height);
         bar.Location = new Point(x, y);
         bar.Visible = true;
         bar.BringToFront();
@@ -658,8 +685,11 @@ class CaptureForm : Form {
         if (options == null || !options.Visible) return;
         options.PerformLayout();
         Size pref = options.PreferredSize;
-        int y = bar.Bottom + pref.Height <= ClientSize.Height ? bar.Bottom : Math.Max(0, bar.Top - pref.Height);
-        int x = Math.Max(0, Math.Min(bar.Left, Math.Max(0, ClientSize.Width - pref.Width)));
+        Rectangle area = RectangleToClient(Screen.FromPoint(PointToScreen(bar.Location)).Bounds);
+        int y = bar.Bottom + 4 + pref.Height <= area.Bottom
+            ? bar.Bottom + 4
+            : Math.Max(area.Top, bar.Top - 4 - pref.Height);
+        int x = Math.Max(area.Left, Math.Min(bar.Left, area.Right - pref.Width));
         options.Location = new Point(x, y);
         options.BringToFront();
     }
@@ -703,8 +733,8 @@ class CaptureForm : Form {
             foreach (Control c in group.Controls) {
                 Button b = c as Button;
                 if (b == null) continue;
-                bool active = (b.Text == "选区" && tool == "") || b.Text == tool;
-                if (b.Text == "复制") b.BackColor = Ui.Primary;
+                bool active = ((string)b.Tag == "选区" && tool == "") || (string)b.Tag == tool;
+                if ((string)b.Tag == "复制") b.BackColor = Ui.Primary;
                 else if (active) b.BackColor = Ui.Active;
                 else b.BackColor = Ui.Group;
             }
@@ -848,8 +878,8 @@ class CaptureForm : Form {
 
     void UpdateSelectionCursor(Point p) {
         if (text != null) return;
-        if (tool != "" || selection.Width <= 2 || selection.Height <= 2) Cursor = Cursors.Cross;
-        else Cursor = CursorFor(HitSelection(p));
+        string hit = HitSelection(p);
+        Cursor = hit == "move" && tool != "" ? Cursors.Cross : CursorFor(hit);
     }
 
     void Command(string s) {
@@ -881,6 +911,8 @@ class CaptureForm : Form {
             uiFont.Dispose();
             coachTitleFont.Dispose();
             coachSubFont.Dispose();
+            toolbarTips.Dispose();
+            toolbarIconFont.Dispose();
             if (textFont != null) textFont.Dispose();
         }
     }
